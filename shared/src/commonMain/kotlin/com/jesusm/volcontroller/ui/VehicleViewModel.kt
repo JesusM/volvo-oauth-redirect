@@ -53,7 +53,8 @@ class VehicleViewModel(private val api: VolvoApi) : ViewModel() {
         val vin = _state.value.selectedVin ?: return
         launchCatching(onError = { copy(statusLoading = false) }) {
             _state.update { it.copy(statusLoading = true) }
-            val status = api.status(vin)
+            val electrified = _state.value.vehicles.firstOrNull { it.vin == vin }?.isElectrified == true
+            val status = api.status(vin, electrified)
             _state.update { if (it.selectedVin == vin) it.copy(status = status, statusLoading = false) else it }
         }
     }

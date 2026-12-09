@@ -3,6 +3,7 @@ package com.jesusm.volcontroller.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,10 +14,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -39,8 +44,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.jesusm.volcontroller.AppGraph
 import com.jesusm.volcontroller.api.LockState
+import com.jesusm.volcontroller.api.StatusValue
 import com.jesusm.volcontroller.api.VehicleCommand
 import com.jesusm.volcontroller.api.VehicleDetails
+import com.jesusm.volcontroller.api.VehicleStatus
 import com.jesusm.volcontroller.auth.AuthState
 
 @Composable
@@ -149,41 +156,96 @@ private fun VehiclesScreen(viewModel: VehicleViewModel, onSignOut: () -> Unit) {
 
 @Composable
 private fun VehicleDetail(state: VehiclesUiState, vehicle: VehicleDetails, viewModel: VehicleViewModel) {
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val status = state.status
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
                 listOfNotNull(
                     vehicle.modelYear?.let { "Model year $it" },
-                    vehicle.fuelType?.let { "Fuel: ${it.lowercase()}" },
+                    vehicle.fuelType?.lowercase(),
                     vehicle.externalColour,
-                    vehicle.vin,
-                ).forEach { Text(it) }
+                ).joinToString(" · ").ifEmpty { vehicle.vin },
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+            )
+            if (state.statusLoading) {
+                CircularProgressIndicator(Modifier.size(24.dp))
+            } else {
+                TextButton(onClick = viewModel::refreshStatus) { Text("Refresh") }
             }
         }
-        Card(Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    val status = state.status
-                    Text(
-                        when (status?.lockState) {
-                            LockState.LOCKED -> "Locked"
-                            LockState.UNLOCKED -> "Unlocked"
-                            LockState.UNKNOWN -> "Lock status unknown"
-                            null -> "Loading status…"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    status?.odometer?.value?.let { Text("Odometer: $it ${status.odometer.unit ?: "km"}") }
-                }
-                if (state.statusLoading) {
-                    CircularProgressIndicator(Modifier.size(24.dp))
-                } else {
-                    TextButton(onClick = viewModel::refreshStatus) { Text("Refresh") }
-                }
+
+        status?.availability?.takeIf { it.isUnavailable }?.let { availability ->
+            Card(
+                Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+            ) {
+                Text(
+                    "The car can't take commands right now: ${unavailableReason(availability.unavailableReason)}.",
+                    Modifier.padding(16.dp),
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
             }
         }
-        CommandRow(state, VehicleCommand.LOCK, VehicleCommand.UNLOCK, viewModel::send)
-        CommandRow(state, VehicleCommand.CLIMATE_START, VehicleCommand.CLIMATE_STOP, viewModel::send)
+
+        StatusCard("Security") {
+            Text(
+                when (status?.lockState) {
+                    LockState.LOCKED -> "Locked"
+                    LockState.UNLOCKED -> "Unlocked"
+                    LockState.UNKNOWN -> "Lock status unknown"
+                    null -> "Loading status…"
+                },
+                style = MaterialTheme.typography.titleLarge,
+            )
+            if (status != null) {
+                val open = (status.doors?.open.orEmpty() + status.windows?.open.orEmpty())
+                when {
+                    status.doors == null && status.windows == null -> {}
+                    open.isEmpty() -> Text("Doors and windows closed", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    else -> Text("Open: ${open.joinToString(", ")}", color = MaterialTheme.colorScheme.error)
+                }
+            }
+            CommandRow(state, VehicleCommand.LOCK, VehicleCommand.UNLOCK, viewModel::send)
+        }
+
+        val energyLines = status?.let(::energyLines).orEmpty()
+        if (energyLines.isNotEmpty()) {
+            StatusCard("Energy") {
+                status?.energy?.batteryChargeLevel?.let {
+                    LinearProgressIndicator(progress = { (it / 100).toFloat() }, modifier = Modifier.fillMaxWidth())
+                }
+                energyLines.forEach { Text(it) }
+            }
+        }
+
+        StatusCard("Climate") {
+            CommandRow(state, VehicleCommand.CLIMATE_START, VehicleCommand.CLIMATE_STOP, viewModel::send)
+        }
+
+        StatusCard("Find my car") {
+            CommandRow(state, VehicleCommand.FLASH, VehicleCommand.HONK_FLASH, viewModel::send)
+        }
+
+        val tripLines = status?.let(::tripLines).orEmpty()
+        if (tripLines.isNotEmpty()) {
+            StatusCard("Trip") { tripLines.forEach { Text(it) } }
+        }
+
+        Text(vehicle.vin, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun StatusCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            content()
+        }
     }
 }
 
@@ -194,8 +256,10 @@ private fun CommandRow(
     second: VehicleCommand,
     onCommand: (VehicleCommand) -> Unit,
 ) {
+    val commands = listOf(first, second).filter { state.status?.supports(it) ?: true }
+    if (commands.isEmpty()) return
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        listOf(first, second).forEachIndexed { index, command ->
+        commands.forEachIndexed { index, command ->
             val modifier = Modifier.weight(1f)
             val content: @Composable () -> Unit = {
                 if (state.runningCommand == command) {
@@ -212,6 +276,62 @@ private fun CommandRow(
             }
         }
     }
+}
+
+internal fun energyLines(status: VehicleStatus): List<String> {
+    val energy = status.energy
+    val battery = energy?.batteryChargeLevel ?: status.fuel?.batteryChargeLevel?.value
+    return listOfNotNull(
+        battery?.let { "Battery ${it.format()} %" + (energy?.targetBatteryChargeLevel?.let { t -> " (target ${t.format()} %)" } ?: "") },
+        (energy?.electricRange ?: status.statistics?.distanceToEmptyBattery?.value)?.let {
+            "Electric range ${it.format()} ${energy?.rangeUnit ?: status.statistics?.distanceToEmptyBattery?.unit ?: "km"}"
+        },
+        energy?.chargingStatus?.takeIf { it != "IDLE" }?.let { charging ->
+            listOfNotNull(
+                charging.lowercase().replaceFirstChar { it.uppercase() },
+                energy.chargingType?.takeIf { it != "NONE" },
+                energy.chargingPowerWatts?.takeIf { it > 0 }?.let { "${(it / 1000).format(1)} kW" },
+                energy.minutesToTarget?.takeIf { it > 0 }?.let { "${it.toInt() / 60} h ${it.toInt() % 60} min left" },
+            ).joinToString(" · ")
+        } ?: energy?.chargerConnectionStatus?.takeIf { it == "CONNECTED" }?.let { "Plugged in" },
+        status.fuel?.fuelAmount.line("Fuel", unit = "l"),
+        status.statistics?.distanceToEmptyTank.line("Fuel range", unit = "km"),
+    )
+}
+
+internal fun tripLines(status: VehicleStatus): List<String> {
+    val stats = status.statistics
+    return listOfNotNull(
+        status.odometer?.let { odometer -> odometer.value?.let { "Odometer $it ${odometer.unit ?: "km"}" } },
+        stats?.tripMeterAutomatic.line("Last trip", unit = "km", decimals = 1),
+        stats?.averageEnergyConsumption.line("Average", unit = "kWh/100km", decimals = 1),
+        stats?.averageFuelConsumption.line("Average", unit = "l/100km", decimals = 1),
+        stats?.averageSpeed.line("Average speed", unit = "km/h"),
+    )
+}
+
+/** "Label 12.3 unit", with Volvo's unit when it sends one; null when there is no value. */
+private fun StatusValue<Double>?.line(label: String, unit: String, decimals: Int = 0): String? =
+    this?.value?.let { "$label ${it.format(decimals)} ${this.unit ?: unit}" }
+
+private fun unavailableReason(reason: String?): String = when (reason) {
+    "NO_INTERNET" -> "it has no connection"
+    "POWER_SAVING_MODE" -> "it is in power saving mode (drive it to wake it up)"
+    "CAR_IN_USE" -> "it is in use"
+    else -> "reason unknown"
+}
+
+/** Whole numbers without decimals, others rounded to [decimals]; no platform formatter in common code. */
+private fun Double.format(decimals: Int = 0): String {
+    // kotlin.math.round rounds half to even (6.25 to 6.2); people expect half up.
+    fun roundHalfUp(x: Double) = kotlin.math.floor(x + 0.5).toLong()
+    if (decimals == 0 || this == kotlin.math.floor(this)) return roundHalfUp(this).toString()
+    var factor = 1.0
+    repeat(decimals) { factor *= 10 }
+    val scaled = roundHalfUp(this * factor)
+    val whole = scaled / factor.toLong()
+    val fraction = kotlin.math.abs(scaled % factor.toLong()).toString().padStart(decimals, '0')
+    return "$whole.$fraction"
 }
 
 private fun vehicleName(vehicle: VehicleDetails): String =

@@ -13,7 +13,8 @@ data class VolvoConfig(
     /** The https redirect registered with Volvo: the GitHub Pages page in this repository. */
     val redirectUri: String = DEFAULT_REDIRECT_URI,
     val scopes: List<String> = DEFAULT_SCOPES,
-    val authBaseUrl: String = "https://volvoid.eu.volvocars.com",
+    /** The Volvo ID realm (Keycloak). The old volvoid.eu.volvocars.com service stops on 31 January 2027. */
+    val authBaseUrl: String = "https://auth.volvocars.com/realms/volvocars",
     val apiBaseUrl: String = "https://api.volvocars.com",
 ) {
     companion object {
@@ -25,11 +26,21 @@ data class VolvoConfig(
         val DEFAULT_SCOPES = listOf(
             "openid",
             "conve:vehicle_relation",
+            "conve:commands",
+            "conve:command_accessibility",
+            "conve:doors_status",
             "conve:lock_status",
+            "conve:windows_status",
+            "conve:odometer_status",
+            "conve:fuel_status",
+            "conve:battery_charge_level",
+            "conve:trip_statistics",
             "conve:lock",
             "conve:unlock",
             "conve:climatization_start_stop",
-            "conve:odometer_status",
+            "conve:honk_flash",
+            "energy:state:read",
+            "energy:capability:read",
         )
     }
 }
