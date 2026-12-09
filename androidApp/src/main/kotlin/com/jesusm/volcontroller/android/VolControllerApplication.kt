@@ -2,6 +2,7 @@ package com.jesusm.volcontroller.android
 
 import android.app.Application
 import com.jesusm.volcontroller.AppGraph
+import com.jesusm.volcontroller.BuildConfig
 import com.jesusm.volcontroller.VolvoConfig
 import com.jesusm.volcontroller.data.SharedPreferencesStore
 

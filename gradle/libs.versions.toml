@@ -1,5 +1,7 @@
 [versions]
-compileSdk = "36"
+# compileSdk and targetSdk move independently: compile against the newest SDK first.
+compileSdk = "37"
+compileSdkMinor = "2"
 targetSdk = "36"
 minSdk = "26"
 agp = "9.5.3"
