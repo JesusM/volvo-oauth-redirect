@@ -31,6 +31,12 @@ the old service, which stops on 31 January 2027. Give the application the scopes
 
 Neither file is committed.
 
+To build an Android APK on GitHub instead, add the repository secrets `VOLVO_CLIENT_ID`,
+`VOLVO_CLIENT_SECRET` and `VOLVO_API_KEY` (Settings > Secrets and variables > Actions), then run the
+**Android APK** workflow from the Actions tab and download `volcontroller-debug-apk` from the run.
+The repository is public, so anyone signed in to GitHub can download that APK and read the client
+secret out of it; it is kept for three days.
+
 ## Build
 
 ```sh

@@ -1,0 +1,61 @@
+name: Android APK
+
+# Builds a debug APK with the Volvo credentials from the repository secrets
+# VOLVO_CLIENT_ID, VOLVO_CLIENT_SECRET and VOLVO_API_KEY. Run it by hand from the Actions tab.
+#
+# The repository is public, so anyone signed in to GitHub can download the APK, and the client
+# secret can be read out of it. The artifact is kept for a short time only.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    name: Debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VOLVO_CLIENT_ID: ${{ secrets.VOLVO_CLIENT_ID }}
+      VOLVO_CLIENT_SECRET: ${{ secrets.VOLVO_CLIENT_SECRET }}
+      VOLVO_API_KEY: ${{ secrets.VOLVO_API_KEY }}
+    steps:
+      - name: Check the secrets are set
+        run: |
+          missing=""
+          for name in VOLVO_CLIENT_ID VOLVO_CLIENT_SECRET VOLVO_API_KEY; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Add these repository secrets (Settings > Secrets and variables > Actions):$missing"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platforms;android-37.2
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Build debug APK
+        run: >
+          ./gradlew :androidApp:assembleDebug
+          "-Pvolvo.clientId=$VOLVO_CLIENT_ID"
+          "-Pvolvo.clientSecret=$VOLVO_CLIENT_SECRET"
+          "-Pvolvo.apiKey=$VOLVO_API_KEY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: volcontroller-debug-apk
+          path: androidApp/build/outputs/apk/debug/*.apk
+          retention-days: 3
+          if-no-files-found: error
