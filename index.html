@@ -2,23 +2,59 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>Redirecting to app…</title>
-  <script>
-    const params = new URLSearchParams(window.location.search);
-    const code = params.get("code");
-    const state = params.get("state");
-
-    if (code && state) {
-      const redirectUri =
-        `com.jesusm.volcontroller://oauth2redirect?` +
-        `code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`;
-      window.location.replace(redirectUri);
-    } else {
-      document.body.innerHTML = "<p>Missing parameters in redirect URL.</p>";
-    }
-  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Redirecting to VolController…</title>
+  <style>
+    body { font-family: sans-serif; margin: 2rem; line-height: 1.6; color: #333; }
+  </style>
 </head>
 <body>
-  <p>Redirecting to the app…</p>
+  <p id="message">Redirecting to the app…</p>
+  <script>
+    // Volvo ID sends the user back here (an https address it accepts) and this page hands the
+    // result to the app through its custom scheme. This page cannot know which `state` the app
+    // generated, so the app compares it with the value it stored before opening the login page.
+    // Here we only refuse anything that is not a well-formed OAuth2 response, so nothing odd is
+    // ever passed on to the app.
+    const APP_REDIRECT = "com.jesusm.volcontroller://oauth2redirect";
+
+    // The app sends a base64url `state` of 43 characters; allow some slack around that.
+    const STATE_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
+    // RFC 6749 allows printable ASCII in the code and error values.
+    const CODE_PATTERN = /^[\x21-\x7E]{1,2048}$/;
+    const ERROR_PATTERN = /^[\x20-\x21\x23-\x5B\x5D-\x7E]{1,256}$/;
+
+    const params = new URLSearchParams(window.location.search);
+    const state = params.get("state");
+    const code = params.get("code");
+    const error = params.get("error");
+    const errorDescription = params.get("error_description");
+
+    function show(text) {
+      document.getElementById("message").textContent = text;
+    }
+
+    function forward(query) {
+      // Drop the code from this page's address and history before leaving it.
+      window.history.replaceState(null, "", window.location.pathname);
+      window.location.replace(`${APP_REDIRECT}?${query.toString()}`);
+    }
+
+    if (!state || !STATE_PATTERN.test(state)) {
+      show("This sign-in link is missing a valid state value. Start the sign-in again from the app.");
+    } else if (error) {
+      const query = new URLSearchParams({ state });
+      query.set("error", ERROR_PATTERN.test(error) ? error : "invalid_response");
+      if (errorDescription && ERROR_PATTERN.test(errorDescription)) {
+        query.set("error_description", errorDescription);
+      }
+      forward(query);
+    } else if (code && CODE_PATTERN.test(code)) {
+      forward(new URLSearchParams({ code, state }));
+    } else {
+      show("This sign-in link is missing its authorization code. Start the sign-in again from the app.");
+    }
+  </script>
 </body>
 </html>
