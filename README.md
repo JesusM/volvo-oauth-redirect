@@ -31,13 +31,13 @@ Neither file is committed.
 
 ```sh
 ./gradlew :shared:jvmTest                # shared unit tests, no device needed
-./gradlew :androidApp:assembleDebug      # needs the Android SDK (ANDROID_HOME or local.properties)
+./gradlew :androidApp:assembleDebug      # needs the Android SDK with platform 37.2 (ANDROID_HOME or local.properties)
 cd iosApp && xcodegen && open VolController.xcodeproj   # on a Mac
 ```
 
 ## Known gaps
 
-- Tokens are kept in SharedPreferences / NSUserDefaults; they should move to the Android Keystore
-  and the iOS Keychain.
+- Tokens are encrypted with an Android Keystore key on Android and kept in the Keychain on iOS;
+  neither store has been exercised on a real device yet.
 - The client secret ships inside the app, which the Volvo portal allows for this kind of app but
   can be extracted from the binary.

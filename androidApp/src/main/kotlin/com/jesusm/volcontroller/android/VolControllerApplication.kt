@@ -4,7 +4,7 @@ import android.app.Application
 import com.jesusm.volcontroller.AppGraph
 import com.jesusm.volcontroller.BuildConfig
 import com.jesusm.volcontroller.VolvoConfig
-import com.jesusm.volcontroller.data.SharedPreferencesStore
+import com.jesusm.volcontroller.data.EncryptedPreferencesStore
 
 class VolControllerApplication : Application() {
     lateinit var graph: AppGraph
@@ -18,7 +18,7 @@ class VolControllerApplication : Application() {
                 clientSecret = BuildConfig.VOLVO_CLIENT_SECRET,
                 apiKey = BuildConfig.VOLVO_API_KEY,
             ),
-            store = SharedPreferencesStore(this),
+            store = EncryptedPreferencesStore(this),
         )
     }
 }
