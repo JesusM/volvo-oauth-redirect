@@ -20,7 +20,11 @@ This repository also hosts, on GitHub Pages, the two public pages the Volvo deve
 
 ## Credentials
 
-Register the app in the Volvo Cars developer portal with the redirect URI above, then:
+Register the app in the Volvo Cars developer portal with the redirect URI above. The app signs in
+through the new Volvo ID service (`auth.volvocars.com`), so it needs an application created after
+Volvo's Keycloak migration: its client ID starts with `vid-dc-`. Clients starting with `dc-` belong to
+the old service, which stops on 31 January 2027. Give the application the scopes listed in
+`VolvoConfig.DEFAULT_SCOPES` (Connected Vehicle and Energy APIs). Then:
 
 - **Android**: add `volvo.clientId`, `volvo.clientSecret` and `volvo.apiKey` to `local.properties`.
 - **iOS**: copy `iosApp/Configuration/Secrets.xcconfig.example` to `Secrets.xcconfig` and fill it in.

@@ -57,7 +57,7 @@ class AuthManager(
         val pending = PendingSignIn(state = randomToken(), codeVerifier = randomToken())
         store.put(KEY_PENDING, json.encodeToString(PendingSignIn.serializer(), pending))
         _state.value = AuthState.SigningIn
-        return URLBuilder("${config.authBaseUrl}/as/authorization.oauth2").apply {
+        return URLBuilder("${config.authBaseUrl}/protocol/openid-connect/auth").apply {
             parameters.append("response_type", "code")
             parameters.append("client_id", config.clientId)
             parameters.append("redirect_uri", config.redirectUri)
@@ -143,7 +143,7 @@ class AuthManager(
     private suspend fun requestToken(form: io.ktor.http.ParametersBuilder.() -> Unit): TokenResponse {
         val credentials = Base64.encode("${config.clientId}:${config.clientSecret}".encodeToByteArray())
         val response = httpClient.submitForm(
-            url = "${config.authBaseUrl}/as/token.oauth2",
+            url = "${config.authBaseUrl}/protocol/openid-connect/token",
             formParameters = parameters(form),
         ) {
             header(HttpHeaders.Authorization, "Basic $credentials")
@@ -160,14 +160,17 @@ class AuthManager(
             // Volvo ID may not send a new refresh token on refresh: keep the one we have.
             refreshToken = response.refreshToken ?: previousRefreshToken,
             expiresAtEpochSeconds = clock.now().epochSeconds + response.expiresIn,
+            issuer = config.authBaseUrl,
+            clientId = config.clientId,
         )
         store.put(KEY_TOKENS, json.encodeToString(StoredTokens.serializer(), tokens))
         return tokens
     }
 
+    /** Tokens from another Volvo ID service or client (such as the pre-2027 one) cannot be refreshed here. */
     private fun loadTokens(): StoredTokens? = store.get(KEY_TOKENS)?.let {
         runCatching { json.decodeFromString(StoredTokens.serializer(), it) }.getOrNull()
-    }
+    }?.takeIf { it.issuer == config.authBaseUrl && it.clientId == config.clientId }
 
     private class TokenRequestException(message: String) : Exception(message)
 
@@ -179,6 +182,8 @@ class AuthManager(
         val accessToken: String,
         val refreshToken: String?,
         val expiresAtEpochSeconds: Long,
+        val issuer: String? = null,
+        val clientId: String? = null,
     )
 
     @Serializable

@@ -38,7 +38,7 @@ class AuthManagerTest {
     }
 
     private val client = HttpClient(MockEngine { request ->
-        assertEquals("https://volvoid.eu.volvocars.com/as/token.oauth2", request.url.toString())
+        assertEquals("https://auth.volvocars.com/realms/volvocars/protocol/openid-connect/token", request.url.toString())
         assertEquals("Basic Y2xpZW50OnNlY3JldA==", request.headers[HttpHeaders.Authorization])
         val body = (request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
         tokenRequests += parseQueryString(body).entries().associate { it.key to it.value.single() }
@@ -53,8 +53,10 @@ class AuthManagerTest {
     @Test
     fun loginPageCarriesStateAndPkceChallenge() {
         val url = Url(manager().startSignIn())
-        assertEquals("/as/authorization.oauth2", url.encodedPath)
+        assertEquals("auth.volvocars.com", url.host)
+        assertEquals("/realms/volvocars/protocol/openid-connect/auth", url.encodedPath)
         val params = url.parameters
+        assertTrue("conve:doors_status" in params["scope"]!!.split(" "))
         assertEquals("code", params["response_type"])
         assertEquals("client", params["client_id"])
         assertEquals(VolvoConfig.DEFAULT_REDIRECT_URI, params["redirect_uri"])
@@ -142,6 +144,17 @@ class AuthManagerTest {
 
         assertFailsWith<NotSignedInException> { auth.accessToken() }
         assertIs<AuthState.SignedOut>(auth.state.value)
+    }
+
+    @Test
+    fun tokensFromAnotherVolvoIdServiceAreDropped() = runTest {
+        val auth = manager()
+        auth.completeSignIn(appLink(Url(auth.startSignIn()).parameters["state"]!!))
+        assertEquals(AuthState.SignedIn, auth.state.value)
+
+        val moved = AuthManager(config.copy(authBaseUrl = "https://elsewhere.example/realm"), store, client, clock)
+        assertEquals(AuthState.SignedOut, moved.state.value)
+        assertFailsWith<NotSignedInException> { moved.accessToken() }
     }
 
     private fun MockRequestHandleScope.respondJson(body: String) =
