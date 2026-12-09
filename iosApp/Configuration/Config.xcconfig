@@ -1,3 +1,0 @@
-// Volvo developer portal credentials live in Secrets.xcconfig, which git ignores.
-// Copy Secrets.xcconfig.example to Secrets.xcconfig and fill it in.
-#include? "Secrets.xcconfig"
