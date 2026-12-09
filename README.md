@@ -1,1 +1,43 @@
-# volvo-oauth-redirect
+# VolController
+
+A Kotlin Multiplatform app (Android and iOS, Compose Multiplatform UI) to see and control a Volvo
+car through the [Volvo Connected Vehicle API](https://developer.volvocars.com/apis/connected-vehicle/v2/).
+
+This repository also hosts, on GitHub Pages, the two public pages the Volvo developer portal asks for:
+
+- `index.html`: the OAuth redirect page, `https://jesusm.github.io/volvo-oauth-redirect/`. Volvo ID
+  sends the user back here and the page forwards a well-formed response to the app through
+  `com.jesusm.volcontroller://oauth2redirect`. The app checks the `state` against the one it saved.
+- `terms/index.html`: the terms and conditions.
+
+## Layout
+
+| Folder | What it holds |
+|---|---|
+| `shared/` | Sign-in (authorization code + PKCE, token refresh), API client, view model and Compose screens |
+| `androidApp/` | Android entry point and the app-link intent filter |
+| `iosApp/` | SwiftUI entry point; Xcode project generated with XcodeGen |
+
+## Credentials
+
+Register the app in the Volvo Cars developer portal with the redirect URI above, then:
+
+- **Android**: add `volvo.clientId`, `volvo.clientSecret` and `volvo.apiKey` to `local.properties`.
+- **iOS**: copy `iosApp/Configuration/Secrets.xcconfig.example` to `Secrets.xcconfig` and fill it in.
+
+Neither file is committed.
+
+## Build
+
+```sh
+./gradlew :shared:jvmTest                # shared unit tests, no device needed
+./gradlew :androidApp:assembleDebug      # needs the Android SDK (ANDROID_HOME or local.properties)
+cd iosApp && xcodegen && open VolController.xcodeproj   # on a Mac
+```
+
+## Known gaps
+
+- Tokens are kept in SharedPreferences / NSUserDefaults; they should move to the Android Keystore
+  and the iOS Keychain.
+- The client secret ships inside the app, which the Volvo portal allows for this kind of app but
+  can be extracted from the binary.
